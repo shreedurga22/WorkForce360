@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: WorkForce360 API
+  version: 1.0.0
+  description: REST API for workforce and attendance operations.
+servers:
+  - url: http://localhost:5000
+    description: Local development
+security:
+  - bearerAuth: []
+paths:
+  /api/health:
+    get:
+      security: []
+      summary: Health check
+      responses:
+        '200':
+          description: API is available
+  /api/auth/register:
+    post:
+      security: []
+      summary: Create a local administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '201': { description: Administrator created }
+        '409': { description: Username already exists }
+  /api/auth/login:
+    post:
+      security: []
+      summary: Log in and receive a JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200': { description: Login successful }
+        '401': { description: Invalid credentials }
+  /api/employees:
+    get:
+      summary: List employees
+      parameters:
+        - { $ref: '#/components/parameters/Search' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PerPage' }
+        - { name: department, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [Active, Inactive] } }
+        - { name: sort_by, in: query, schema: { type: string, enum: [id, name, department, status, created_at] } }
+        - { name: sort_order, in: query, schema: { type: string, enum: [asc, desc] } }
+      responses:
+        '200': { description: Paginated employee list }
+    post:
+      summary: Create employee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmployeeInput' }
+      responses:
+        '201': { description: Employee created }
+        '409': { description: Duplicate employee code or email }
+  /api/employees/{employeeId}:
+    parameters:
+      - { $ref: '#/components/parameters/EmployeeId' }
+    get:
+      summary: Get employee details
+      responses: { '200': { description: Employee details } }
+    put:
+      summary: Update employee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmployeeInput' }
+      responses: { '200': { description: Employee updated } }
+    delete:
+      summary: Deactivate employee
+      responses: { '200': { description: Employee deactivated } }
+  /api/employees/{employeeId}/attendance:
+    get:
+      summary: Get employee attendance history
+      parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
+      responses: { '200': { description: Attendance history } }
+  /api/attendance:
+    get:
+      summary: List attendance records
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: employee_id, in: query, schema: { type: integer } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PerPage' }
+        - { name: sort_order, in: query, schema: { type: string, enum: [asc, desc] } }
+      responses: { '200': { description: Paginated attendance records } }
+    post:
+      summary: Mark or update attendance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttendanceInput' }
+      responses:
+        '200': { description: Attendance saved }
+        '400': { description: Invalid attendance data }
+  /api/attendance/export:
+    get:
+      summary: Export attendance as CSV
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: employee_id, in: query, schema: { type: integer } }
+      responses: { '200': { description: CSV download, content: { text/csv: {} } } }
+  /api/attendance/summary:
+    get:
+      summary: Attendance percentage summary
+      responses: { '200': { description: Summary by employee } }
+  /api/dashboard/stats:
+    get:
+      summary: Dashboard statistics
+      responses: { '200': { description: Workforce dashboard statistics } }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    EmployeeId: { name: employeeId, in: path, required: true, schema: { type: integer } }
+    Search: { name: search, in: query, schema: { type: string } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PerPage: { name: per_page, in: query, schema: { type: integer, minimum: 1, default: 10 } }
+  schemas:
+    Credentials:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+    EmployeeInput:
+      type: object
+      required: [employee_code, name, email, mobile_number, department, designation]
+      properties:
+        employee_code: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        mobile_number: { type: string, pattern: '^[6-9][0-9]{9}$', description: Exactly 10 digits, starting with 6, 7, 8, or 9 }
+        department: { type: string }
+        designation: { type: string }
+        status: { type: string, enum: [Active, Inactive] }
+    AttendanceInput:
+      type: object
+      required: [employee_id, attendance_date]
+      properties:
+        employee_id: { type: integer }
+        attendance_date: { type: string, format: date }
+        check_in_time: { type: string, format: time }
+        check_out_time: { type: string, format: time }
+        status: { type: string, enum: [Present, Absent, Late, Half-Day, Leave] }
